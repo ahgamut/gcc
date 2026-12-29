@@ -22333,6 +22333,14 @@ aarch64_legitimate_constant_p (machine_mode mode, rtx x)
   return false;
 }
 
+static GTY(()) rtx aarch64_portcosmo_get_tls_symbol;
+
+static bool
+aarch64_portcosmo_tls_active (void)
+{
+  return portcosmo_active && aarch64_tpidr_register == AARCH64_TPIDR_EL0;
+}
+
 rtx
 aarch64_load_tp (rtx target)
 {
@@ -22340,6 +22348,21 @@ aarch64_load_tp (rtx target)
       || GET_MODE (target) != Pmode
       || !register_operand (target, Pmode))
     target = gen_reg_rtx (Pmode);
+
+  if (aarch64_portcosmo_tls_active ())
+    {
+      rtx x0 = gen_rtx_REG (Pmode, R0_REGNUM);
+      if (aarch64_portcosmo_get_tls_symbol == NULL_RTX)
+	aarch64_portcosmo_get_tls_symbol
+	  = gen_rtx_SYMBOL_REF (Pmode, "__get_tls_x0");
+      emit_call_insn (gen_call_value
+		      (x0, gen_rtx_MEM (DImode,
+				    aarch64_portcosmo_get_tls_symbol),
+		       const0_rtx, const0_rtx));
+      if (!rtx_equal_p (target, x0))
+	emit_move_insn (target, x0);
+      return target;
+    }
 
   /* Can return in any reg.  */
   emit_insn (gen_aarch64_load_tp_hard (target));
