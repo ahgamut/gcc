@@ -35,7 +35,7 @@ int arg_should_be_unpatched(tree arg, const subu_node *use, tree *rep_ptr) {
        * value is equal to the macro we substituted,
        * then we replace the correct variable here */
       *rep_ptr =
-          build1(NOP_EXPR, integer_type_node, c0->t);
+	  build1(NOP_EXPR, TREE_TYPE(c0->t), c0->t);
       INFORM(use->loc, "unpatched an integer here with %s\n", use->name);
       return 1;
     }
@@ -50,14 +50,14 @@ int arg_should_be_unpatched(tree arg, const subu_node *use, tree *rep_ptr) {
       if (known_eq(v1, -v2)) {
         INFORM(use->loc, "unpatched an integer here with -%s\n", use->name);
         *rep_ptr =
-            build1(NEGATE_EXPR, integer_type_node, c0->t);
+	    build1(NEGATE_EXPR, TREE_TYPE(c0->t), c0->t);
         return 1;
       }
 
       /* handle the ~VAR case */
       if (known_eq(v1, ~v2)) {
         INFORM(use->loc, "unpatched an integer here with ~%s\n", use->name);
-        *rep_ptr = build1(BIT_NOT_EXPR, integer_type_node,
+	*rep_ptr = build1(BIT_NOT_EXPR, TREE_TYPE(c0->t),
                           c0->t);
         return 1;
       }
