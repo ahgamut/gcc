@@ -70,6 +70,9 @@ extern bool dwarf_based_debuginfo_p ();
 extern void strip_off_ending (char *, int);
 extern int base_of_path (const char *path, const char **base_out);
 
+/* True when -fportcosmo and __COSMOPOLITAN__ are both active.  */
+extern bool portcosmo_active;
+
 /* Return true iff flags are set as if -ffast-math.  */
 extern bool fast_math_flags_set_p (const struct gcc_options *);
 extern bool fast_math_flags_struct_set_p (struct cl_optimization *);

@@ -48,6 +48,9 @@ static vec<const_char_p> ignored_options;
 const char **in_fnames;
 unsigned num_in_fnames;
 
+/* Set by the C-family preprocessor when __COSMOPOLITAN__ is defined.  */
+bool portcosmo_active = false;
+
 /* Return a malloced slash-separated list of languages in MASK.  */
 
 char *

@@ -478,7 +478,8 @@ int ix86_arch_specified;
 bool
 ix86_using_red_zone (void)
 {
-  return (TARGET_RED_ZONE
+  return (!portcosmo_active
+	  && TARGET_RED_ZONE
 	  && !TARGET_64BIT_MS_ABI
 	  && ((!TARGET_APX_EGPR && !TARGET_SSE)
 	      || (cfun->machine->call_saved_registers
@@ -12653,11 +12654,60 @@ legitimize_pic_address (rtx orig, rtx reg)
   return new_rtx;
 }
 
+bool
+ix86_portcosmo_tls_active (void)
+{
+  return portcosmo_active && TARGET_64BIT && !TARGET_X32 && TARGET_ANY_GNU_TLS;
+}
+
+static GTY(()) rtx ix86_portcosmo_get_tls_symbol;
+static GTY(()) rtx ix86_portcosmo_add_tls_symbol;
+
+static void
+ix86_portcosmo_emit_call (rtx dest, rtx arg, rtx *symbol, const char *name)
+{
+  rtx rax = gen_rtx_REG (Pmode, AX_REG);
+  rtx_insn *call;
+
+  if (*symbol == NULL_RTX)
+    *symbol = gen_rtx_SYMBOL_REF (Pmode, name);
+  if (arg != NULL_RTX)
+    emit_move_insn (rax, arg);
+  call = emit_call_insn (gen_call_value (rax,
+					 gen_rtx_MEM (QImode, *symbol),
+					 const0_rtx, const0_rtx));
+  if (arg != NULL_RTX)
+    use_reg (&CALL_INSN_FUNCTION_USAGE (call), rax);
+  if (!rtx_equal_p (dest, rax))
+    emit_move_insn (dest, rax);
+}
+
+void
+ix86_portcosmo_emit_get_tp (rtx dest)
+{
+  ix86_portcosmo_emit_call (dest, NULL_RTX,
+			    &ix86_portcosmo_get_tls_symbol, "__get_tls_rax");
+}
+
+void
+ix86_portcosmo_emit_add_tp (rtx dest, rtx off)
+{
+  ix86_portcosmo_emit_call (dest, off,
+			    &ix86_portcosmo_add_tls_symbol, "__add_tls_rax");
+}
+
 /* Load the thread pointer.  If TO_REG is true, force it into a register.  */
 
 static rtx
 get_thread_pointer (machine_mode tp_mode, bool to_reg)
 {
+  if (ix86_portcosmo_tls_active ())
+    {
+      rtx dest = gen_reg_rtx (tp_mode);
+      ix86_portcosmo_emit_get_tp (dest);
+      return dest;
+    }
+
   rtx tp = gen_rtx_UNSPEC (ptr_mode, gen_rtvec (1, const0_rtx), UNSPEC_TP);
 
   if (GET_MODE (tp) != tp_mode)
@@ -12982,10 +13032,18 @@ legitimize_tls_address (rtx x, enum tls_model model, bool for_mov)
 
       if (TARGET_64BIT || TARGET_ANY_GNU_TLS)
 	{
-	  base = get_thread_pointer (tp_mode,
-				     for_mov || !TARGET_TLS_DIRECT_SEG_REFS);
-	  off = force_reg (tp_mode, off);
-	  dest = gen_rtx_PLUS (tp_mode, base, off);
+	  if (ix86_portcosmo_tls_active ())
+	    {
+	      dest = gen_reg_rtx (tp_mode);
+	      ix86_portcosmo_emit_add_tp (dest, off);
+	    }
+	  else
+	    {
+	      base = get_thread_pointer (tp_mode,
+					 for_mov || !TARGET_TLS_DIRECT_SEG_REFS);
+	      off = force_reg (tp_mode, off);
+	      dest = gen_rtx_PLUS (tp_mode, base, off);
+	    }
 	  if (tp_mode != Pmode)
 	    dest = convert_to_mode (Pmode, dest, 1);
 	}
@@ -13005,6 +13063,12 @@ legitimize_tls_address (rtx x, enum tls_model model, bool for_mov)
 
       if (TARGET_64BIT || TARGET_ANY_GNU_TLS)
 	{
+	  if (ix86_portcosmo_tls_active ())
+	    {
+	      dest = gen_reg_rtx (Pmode);
+	      ix86_portcosmo_emit_add_tp (dest, off);
+	      return dest;
+	    }
 	  base = get_thread_pointer (Pmode,
 				     for_mov || !TARGET_TLS_DIRECT_SEG_REFS);
 	  return gen_rtx_PLUS (Pmode, base, off);

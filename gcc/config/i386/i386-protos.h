@@ -53,6 +53,9 @@ extern bool ix86_using_red_zone (void);
 extern unsigned int ix86_regmode_natural_size (machine_mode);
 extern bool ix86_check_builtin_isa_match (unsigned int fcode);
 #ifdef RTX_CODE
+extern bool ix86_portcosmo_tls_active (void);
+extern void ix86_portcosmo_emit_get_tp (rtx);
+extern void ix86_portcosmo_emit_add_tp (rtx, rtx);
 extern int standard_80387_constant_p (rtx);
 extern const char *standard_80387_constant_opcode (rtx);
 extern rtx standard_80387_constant_rtx (int);

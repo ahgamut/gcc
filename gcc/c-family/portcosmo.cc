@@ -20,6 +20,7 @@
 #include "c-family/initstruct.h"
 #include "c-family/portcosmo.internal.h"
 #include "c-family/subcontext.h"
+#include "flags.h"
 
 static tree patch_int_nonconst(location_t, tree, const char **);
 tmpconst *insert_tmpconst_pair(const char *s, tree, const char **);
@@ -30,9 +31,19 @@ static int ctx_inited = 0;
 static long PATCH_START = 15840000;
 static long PATCH_INDEX = 0;
 static void (*other_define) (cpp_reader *, location_t, cpp_hashnode *) = NULL;
+static void (*other_undefine) (cpp_reader *, location_t, cpp_hashnode *) = NULL;
+
+static bool
+is_cosmopolitan_macro (cpp_hashnode *node)
+{
+	return NODE_LEN (node) == 16
+		&& memcmp (NODE_NAME (node), "__COSMOPOLITAN__", 16) == 0;
+}
 
 void check_macro_define(cpp_reader *reader, location_t loc,
                         cpp_hashnode *node) {
+	if (is_cosmopolitan_macro (node))
+		portcosmo_active = flag_portcosmo;
   const char *defn = (const char *)cpp_macro_definition(reader, node);
   if (cosmo_ctx.active && strstr(defn, "__tmpcosmo_") == defn)
   {
@@ -74,9 +85,19 @@ void check_macro_define(cpp_reader *reader, location_t loc,
   }
 }
 
+static void
+check_macro_undef (cpp_reader *reader, location_t loc, cpp_hashnode *node)
+{
+	if (is_cosmopolitan_macro (node))
+		portcosmo_active = false;
+	if (other_undefine)
+		other_undefine (reader, loc, node);
+}
+
 void portcosmo_setup() {
     cpp_callbacks *cbs = cpp_get_callbacks(parse_in);
     if (flag_portcosmo && 0 == ctx_inited) {
+		portcosmo_active = false;
         construct_context(&cosmo_ctx);
         ctx_inited = 1;
         if (cbs) {
@@ -85,12 +106,16 @@ void portcosmo_setup() {
                 /* TODO: do we need for cbs->undef as well? */
             }
             cbs->define = check_macro_define;
+	    if (cbs->undef)
+		other_undefine = cbs->undef;
+	    cbs->undef = check_macro_undef;
         }
     }
 }
 
 void portcosmo_teardown() {
     if (flag_portcosmo && 1 == ctx_inited) {
+		portcosmo_active = false;
         cleanup_context(&cosmo_ctx);
         ctx_inited = 0;
     }
