@@ -22334,6 +22334,7 @@ aarch64_legitimate_constant_p (machine_mode mode, rtx x)
 }
 
 static GTY(()) rtx aarch64_portcosmo_get_tls_symbol;
+static bool aarch64_portcosmo_x28_error_emitted;
 
 static bool
 aarch64_portcosmo_tls_active (void)
@@ -22351,6 +22352,22 @@ aarch64_load_tp (rtx target)
 
   if (aarch64_portcosmo_tls_active ())
     {
+      if (!fixed_regs[R28_REGNUM])
+	{
+	  if (!aarch64_portcosmo_x28_error_emitted)
+	    {
+	      error ("%<-fportcosmo%> with %<__COSMOPOLITAN__%> requires %<-ffixed-x28%>");
+	      aarch64_portcosmo_x28_error_emitted = true;
+	    }
+	}
+      else
+	{
+	  rtx x28 = gen_rtx_REG (Pmode, R28_REGNUM);
+	  if (!rtx_equal_p (target, x28))
+	    emit_move_insn (target, x28);
+	  return target;
+	}
+
       rtx x0 = gen_rtx_REG (Pmode, R0_REGNUM);
       if (aarch64_portcosmo_get_tls_symbol == NULL_RTX)
 	aarch64_portcosmo_get_tls_symbol
