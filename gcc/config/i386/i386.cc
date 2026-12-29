@@ -10886,10 +10886,51 @@ ix86_print_patchable_function_entry (FILE *file,
 /* Output patchable area.  NB: default_print_patchable_function_entry
    isn't available in i386.md.  */
 
+static const unsigned char ix86_portcosmo_nops[10][10] = {
+  { 0 },
+  { 0x90 },
+  { 0x66, 0x90 },
+  { 0x0f, 0x1f, 0x00 },
+  { 0x0f, 0x1f, 0x40, 0x00 },
+  { 0x0f, 0x1f, 0x44, 0x00, 0x00 },
+  { 0x66, 0x0f, 0x1f, 0x44, 0x00, 0x00 },
+  { 0x0f, 0x1f, 0x80, 0x00, 0x00, 0x00, 0x00 },
+  { 0x0f, 0x1f, 0x84, 0x00, 0x00, 0x00, 0x00, 0x00 },
+  { 0x66, 0x0f, 0x1f, 0x84, 0x00, 0x00, 0x00, 0x00, 0x00 }
+};
+
+static void
+ix86_output_portcosmo_nop (unsigned int size)
+{
+  unsigned int i;
+
+  fputs (ASM_BYTE, asm_out_file);
+  for (i = 0; i < size; ++i)
+    fprintf (asm_out_file, "%s0x%02x", i ? ", " : "",
+	     (unsigned int) ix86_portcosmo_nops[size][i]);
+  fputc ('\n', asm_out_file);
+}
+
 void
 ix86_output_patchable_area (unsigned int patch_area_size,
 			    bool record_p)
 {
+  if (portcosmo_active && TARGET_64BIT && !TARGET_X32)
+    {
+      unsigned int remaining = patch_area_size;
+
+      default_print_patchable_function_entry (asm_out_file, 0, record_p);
+      while (remaining > 1)
+	{
+	  unsigned int size = remaining < 9 ? remaining : 9;
+	  ix86_output_portcosmo_nop (size);
+	  remaining -= size;
+	}
+      if (remaining)
+	ix86_output_portcosmo_nop (1);
+      return;
+    }
+
   default_print_patchable_function_entry (asm_out_file,
 					  patch_area_size,
 					  record_p);
