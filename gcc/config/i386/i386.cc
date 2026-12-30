@@ -12714,9 +12714,11 @@ ix86_portcosmo_emit_call (rtx dest, rtx arg, rtx *symbol, const char *name)
     *symbol = gen_rtx_SYMBOL_REF (Pmode, name);
   if (arg != NULL_RTX)
     emit_move_insn (rax, arg);
+  /* Skip the vector-argument %al setup, which would overwrite the TLS
+     offset already moved into %rax.  */
   call = emit_call_insn (gen_call_value (rax,
 					 gen_rtx_MEM (QImode, *symbol),
-					 const0_rtx, const0_rtx));
+					 const0_rtx, constm1_rtx));
   if (arg != NULL_RTX)
     use_reg (&CALL_INSN_FUNCTION_USAGE (call), rax);
   if (!rtx_equal_p (dest, rax))
