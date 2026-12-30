@@ -22333,9 +22333,6 @@ aarch64_legitimate_constant_p (machine_mode mode, rtx x)
   return false;
 }
 
-static GTY(()) rtx aarch64_portcosmo_get_tls_symbol;
-static bool aarch64_portcosmo_x28_error_emitted;
-
 static bool
 aarch64_portcosmo_tls_active (void)
 {
@@ -22349,37 +22346,6 @@ aarch64_load_tp (rtx target)
       || GET_MODE (target) != Pmode
       || !register_operand (target, Pmode))
     target = gen_reg_rtx (Pmode);
-
-  if (aarch64_portcosmo_tls_active ())
-    {
-      if (!fixed_regs[R28_REGNUM])
-	{
-	  if (!aarch64_portcosmo_x28_error_emitted)
-	    {
-	      error ("%<-fportcosmo%> with %<__COSMOPOLITAN__%> requires %<-ffixed-x28%>");
-	      aarch64_portcosmo_x28_error_emitted = true;
-	    }
-	}
-      else
-	{
-	  rtx x28 = gen_rtx_REG (Pmode, R28_REGNUM);
-	  if (!rtx_equal_p (target, x28))
-	    emit_move_insn (target, x28);
-	  return target;
-	}
-
-      rtx x0 = gen_rtx_REG (Pmode, R0_REGNUM);
-      if (aarch64_portcosmo_get_tls_symbol == NULL_RTX)
-	aarch64_portcosmo_get_tls_symbol
-	  = gen_rtx_SYMBOL_REF (Pmode, "__get_tls_x0");
-      emit_call_insn (gen_call_value
-		      (x0, gen_rtx_MEM (DImode,
-				    aarch64_portcosmo_get_tls_symbol),
-		       const0_rtx, const0_rtx));
-      if (!rtx_equal_p (target, x0))
-	emit_move_insn (target, x0);
-      return target;
-    }
 
   /* Can return in any reg.  */
   emit_insn (gen_aarch64_load_tp_hard (target));
@@ -31859,6 +31825,32 @@ aarch64_output_load_tp (rtx dest)
   const char *tpidrs[] = {"tpidr_el0", "tpidr_el1", "tpidr_el2",
 			  "tpidr_el3", "tpidrro_el0"};
   char buffer[64];
+
+  if (aarch64_portcosmo_tls_active () && REG_P (dest))
+    {
+      unsigned int regno = REGNO (dest);
+      if (regno <= R30_REGNUM)
+	{
+	  /* Match TLSCC's spill/helper/reload sequence so runtime TLS
+	     lookups, including __tls_foreign, behave identically.  */
+	  if (regno == R30_REGNUM)
+	    {
+	      output_asm_insn ("str\tx0, [sp, -16]!", NULL);
+	      output_asm_insn ("bl\t__get_tls_x0", NULL);
+	      output_asm_insn ("mov\tx30, x0", NULL);
+	      output_asm_insn ("ldr\tx0, [sp], 16", NULL);
+	    }
+	  else
+	    {
+	      output_asm_insn ("str\tx30, [sp, -16]!", NULL);
+	      snprintf (buffer, sizeof (buffer), "bl\t__get_tls_x%u", regno);
+	      output_asm_insn (buffer, NULL);
+	      output_asm_insn ("ldr\tx30, [sp], 16", NULL);
+	    }
+	  return "";
+	}
+    }
+
   snprintf (buffer, sizeof (buffer), "mrs\t%%0, %s",
 	    tpidrs[aarch64_tpidr_register]);
   output_asm_insn (buffer, &dest);
